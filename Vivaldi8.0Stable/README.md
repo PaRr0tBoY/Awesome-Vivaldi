@@ -109,7 +109,7 @@ Open `vivaldi:about` to check your version. Then apply these settings:
 
 </details>
 
-> **AI features**: Get a free OpenAI-compatible API key at [cheahjs/free-llm-api-resources](https://github.com/cheahjs/free-llm-api-resources?tab=readme-ov-file#opencode-zen).
+> **AI features**: Get a free OpenAI-compatible API key at [mnfst/awesome-free-llm-apis](https://github.com/mnfst/awesome-free-llm-apis).
 
 ---
 

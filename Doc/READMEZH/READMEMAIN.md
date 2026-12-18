@@ -43,7 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/PaRr0tBoY/Awesome-Vivaldi/main/inst
 
 ## Vivaldi MAX AI功能
 
-需要启用[OpenAI-compatible API key](https://github.com/cheahjs/free-llm-api-resources?tab=readme-ov-file#opencode-zen)。在 `vivaldi:settings/appearance/` → Volante 设置中配置。  
+需要启用[OpenAI-compatible API key](https://github.com/mnfst/awesome-free-llm-apis)。在 `vivaldi:settings/appearance/` → Volante 设置中配置。  
 
 | 功能 | 组件文件 | 实现功能 |
 | :----------------------------------------------------------------------- | :--------------------------------------- | :---------------------------------------------------------------------- |
