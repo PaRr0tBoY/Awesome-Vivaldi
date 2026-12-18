@@ -111,7 +111,7 @@ Open `vivaldi:about` to check your version. Then apply these settings:
 
 </details>
 
-> **AI 功能**: 可在 [cheahjs/free-llm-api-resources](https://github.com/cheahjs/free-llm-api-resources?tab=readme-ov-file#opencode-zen) 处获取免费兼容 OpenAI 的 API 密钥。
+> **AI 功能**: 可在 [mnfst/awesome-free-llm-apis](https://github.com/mnfst/awesome-free-llm-apis) 处获取免费兼容 OpenAI 的 API 密钥。
 
 ## 设置面板
 
