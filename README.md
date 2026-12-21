@@ -65,7 +65,7 @@ To uninstall, run the same script again.
   <img src="./Others/assets/section-max.svg" width="100%" alt="Vivaldi MAX AI Features">
 </p>
 
-Requires an [OpenAI-compatible API key](https://github.com/cheahjs/free-llm-api-resources?tab=readme-ov-file#opencode-zen). Configure in `vivaldi:settings/appearance/` → Volante settings.
+Requires an [OpenAI-compatible API key](https://github.com/mnfst/awesome-free-llm-apis). Configure in `vivaldi:settings/appearance/` → Volante settings.
 
 | Feature                                             | Mod Files                        | What it does                                                       |
 |:--------------------------------------------------- |:-------------------------------- |:------------------------------------------------------------------ |
