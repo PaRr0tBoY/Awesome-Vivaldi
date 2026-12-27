@@ -1,156 +1,98 @@
-# Vivaldi Workspaces And Tab Tree Notes
+English | [简体中文](https://github.com/PaRr0tBoY/Awesome-Vivaldi/blob/main/Doc/mod/modzh/tabtree.md)
+
+---
+
+# Vivaldi Workspaces and Tab Trees
 
 ## Goal
 
-确认 Vivaldi 如何获取：
-
-- 工作区列表
-- 工作区内的标签页
-- 工作区内的标签树结构
-
-并给出一段可以直接在 Vivaldi UI DevTools Console 中执行的脚本，返回所有工作区和工作区对应的标签树。
+Use the Vivaldi UI DevTools console to list workspaces, find the tabs in each workspace, and reconstruct their tab stacks. The full console script below logs and returns an object with one tree per workspace.
 
 ## Conclusion
 
-这次确认了两条路线：
+Vivaldi's UI reads workspace and tab data from internal stores. In the version examined here, the UI console could not access the webpack runtime directly. The script builds the tree from three APIs available in that console.
 
-1. Vivaldi 内部 UI 确实有现成的 store/getter 组合在用
-2. 在当前 DevTools 上下文里拿不到 webpack runtime，因此直接调用内部模块不稳定
+- `vivaldi.prefs.get("vivaldi.workspaces.list")` supplies workspace definitions.
+- `chrome.tabs.query({})` returns tabs across windows.
+- `vivaldi.tabsPrivate.get(tabId)` supplies Vivaldi-specific tab properties. The script reads `workspaceId` and `group` from `vivExtData` to associate tabs with workspaces and stacks.
 
-最终采用的是第二条的可执行方案：
+## Internal findings
 
-- 工作区列表通过 `vivaldi.prefs.get("vivaldi.workspaces.list")` 获取
-- 标签列表通过 `chrome.tabs.query({})` 获取
-- 单个标签的 Vivaldi 扩展数据通过 `vivaldi.tabsPrivate.get(tabId)` 获取
-- 工作区归属和 stack/group 信息通过 `vivExtData` 解析得到
+The UI uses the following getters.
 
-这条方案在当前版本中已经实测可用，并且能还原出完整的 workspace tree。
+| Store | Getters |
+| --- | --- |
+| Workspace | `Qn.Z.getWorkspaces()`, `Qn.Z.getWorkspaceById(id)` |
+| Active workspace | `Qn.Z.getActiveWorkspaceId(windowId)`, `Qn.Z.getActiveWorkspaces()` |
+| Page | `ce.ZP.getWorkspacePages(workspaceId)`, `ce.ZP.getWorkspaceTabs(workspaceId, stackingOff)` |
+| Tabs in a window | `ce.ZP.getWorkspaceTabsInWindow(windowId, workspaceId, stackingOff)` |
 
-## Internal Findings
+The **Windows and Tabs** panel calls `Qn.Z.getWorkspaces()` and `ce.ZP.getWorkspaceTabs(workspaceId, false)`. The workspace tab bar uses `ce.ZP.getWorkspaceTabsInWindow(windowId, workspaceId, ...)` to limit the result to one window.
 
-虽然最终没有直接依赖内部模块，但已经确认 Vivaldi UI 内部确实在使用下面这组 getter：
+The original investigation traced these calls in `Others/UsefulResources/Source/source/pretty-bundle.js`. The `sessionsPrivate` workspace definitions in `Doc/EveryAPI.txt` describe the session model. The script below reads live tab data.
 
-- workspace store: `Qn.Z.getWorkspaces()`
-- workspace store: `Qn.Z.getWorkspaceById(id)`
-- workspace store: `Qn.Z.getActiveWorkspaceId(windowId)`
-- workspace store: `Qn.Z.getActiveWorkspaces()`
-- page store: `ce.ZP.getWorkspacePages(workspaceId)`
-- page store: `ce.ZP.getWorkspaceTabs(workspaceId, stackingOff)`
-- page store: `ce.ZP.getWorkspaceTabsInWindow(windowId, workspaceId, stackingOff)`
+## Why the script avoids the internal runtime
 
-侧栏 `Windows and Tabs` 面板会直接用：
+In the build examined, webpack module `53454` contained the workspace store and module `83065` contained the page store. The Vivaldi UI console exposed neither a `webpackChunk*` property on `globalThis` nor `self.webpackChunkgapp_browser_react`. Without access to webpack's internal `require`, the console could not reliably load the stores.
 
-- `Qn.Z.getWorkspaces()`
-- `ce.ZP.getWorkspaceTabs(workspaceId, false)`
+## Data sources
 
-工作区标签栏等位置则会用：
-
-- `ce.ZP.getWorkspaceTabsInWindow(windowId, workspaceId, ...)`
-
-对应源码定位：
-
-- `Doc/EveryAPI.txt` 中有 `sessionsPrivate` 的 workspace 数据结构定义，但更偏会话模型，不是这次最终采用的 live 数据入口
-- `Others/UsefulResources/Source/source/pretty-bundle.js` 中能看到上述 getter 的使用痕迹
-
-## Why The Internal Runtime Path Was Abandoned
-
-一开始尝试通过 webpack runtime 直接取模块：
-
-- module `53454` 对应 workspace store
-- module `83065` 对应 page/tab store
-
-但在当前 Vivaldi UI DevTools 上下文中：
-
-- `globalThis` 上没有 `webpackChunk*`
-- `self.webpackChunkgapp_browser_react` 不存在
-- webpack runtime 没有暴露到全局
-
-因此“控制台直接 require 内部模块”的方式在当前版本/当前上下文不稳定，不适合作为文档里的主方案。
-
-## Stable Data Sources
-
-### 1. Workspace List
-
-工作区列表来自：
+### 1. Workspace list
 
 ```js
 vivaldi.prefs.get("vivaldi.workspaces.list")
 ```
 
-相关文档记录：
+`Doc/LonmDoc/vivaldi-preferences.txt` describes `vivaldi.workspaces.list` as the list of all workspaces.
 
-- `Doc/LonmDoc/vivaldi-preferences.txt`
-- 条目：`vivaldi.workspaces.list`
-- 描述：`A list of all the workspaces`
-
-### 2. Tab List
-
-全部标签来自：
+### 2. Tab list
 
 ```js
 chrome.tabs.query({})
 ```
 
-### 3. Vivaldi-Specific Tab Data
+An empty query includes tabs in every accessible window.
 
-单个标签的 Vivaldi 扩展信息来自：
+### 3. Vivaldi-specific tab data
 
 ```js
 vivaldi.tabsPrivate.get(tabId)
 ```
 
-`EveryAPI.txt` 里也有对应描述：
+`Doc/EveryAPI.txt` documents `tabsPrivate.get` as the method for retrieving Vivaldi-specific properties for a tab.
 
-- `tabsPrivate.get`
-- 含义：`Get Vivaldi-specific properties from the tab.`
+### 4. Workspace and group metadata
 
-### 4. Workspace And Group Metadata
+Vivaldi stores workspace and stack membership in `vivExtData`. The script accepts either an object or a JSON string.
 
-标签和工作区/分组的关系不在标准 `chrome.tabs.Tab` 里，而是在 `vivExtData` 里。
-
-本次确认到的关键字段有：
-
-- `workspaceId`
-- `group`
-- `groupColor`
-- `fixedTitle`
-- `fixedGroupTitle`
-- `parentFollowerTabExtId`
-- `followerTabExtId`
-- `ext_id`
+| Fields | Purpose |
+| --- | --- |
+| `workspaceId`, `group` | Assign the tab to a workspace and, where applicable, a stack. |
+| `groupColor`, `fixedTitle`, `fixedGroupTitle` | Preserve stack colors and custom tab and stack titles. |
+| `ext_id`, `parentFollowerTabExtId`, `followerTabExtId` | Keep identifiers that can help reconstruct more detailed relationships. |
 
 ## Design
 
-### Overall Strategy
+### Overall strategy
 
-设计分成四步：
+1. Read the workspace definitions and create an empty entry for each one.
+2. Query all tabs.
+3. Retrieve extra properties with `tabsPrivate.get(tabId)` and parse `extra.vivExtData`, falling back to `tab.vivExtData`.
+4. Assign tabs by `workspaceId` and reconstruct stacks from `group`.
 
-1. 读取所有工作区定义
-2. 读取所有标签
-3. 为每个标签补齐 `tabsPrivate.get(tabId)` 的额外信息
-4. 按 `workspaceId` 和 `group` 重建树
+### Tree reconstruction
 
-### Tree Reconstruction Rule
+Within a workspace, the script sorts pinned tabs first, then sorts by `windowId` and tab `index`. It collects tabs with a shared `groupId` and walks the sorted list again.
 
-重建规则如下：
+- The first occurrence of a stack produces one `type: "group"` node. Its `children` contain all tabs in that stack in sorted order.
+- Later occurrences of the same stack are skipped because their tabs are already in `children`.
+- An ungrouped tab produces a `type: "tab"` node directly in the workspace tree.
 
-- 先按 `workspaceId` 把标签分配到对应工作区
-- 在同一个工作区内，按 `pinned`、`windowId`、`index` 排序
-- 若某 tab 有 `groupId`，则将其归入对应 group
-- 输出 tree 时：
-  - 首次遇到某个 group，就输出一个 `type: "group"` 节点
-  - group 下的 tab 放进 `children`
-  - 没有 group 的 tab 直接作为 `type: "tab"` 节点输出
+This representation preserves workspace membership, stack membership, and tab order. Vivaldi's panel may use a different internal tree structure.
 
-这个结构和 Vivaldi 面板内部的 tree 表达方式不完全相同，但足够准确地反映：
+## Full console script
 
-- 每个 workspace 下有哪些 tab
-- 哪些 tab 属于同一个 stack/group
-- tab 的显示顺序
-
-## Full Console Script
-
-下面这段代码已经在当前版本中测试成功，可以直接在 Vivaldi UI DevTools Console 中运行：
+Run this in DevTools for the Vivaldi browser UI (`window.html`). An ordinary webpage console does not have access to the required Vivaldi APIs.
 
 ```js
 (async () => {
@@ -175,7 +117,7 @@ vivaldi.tabsPrivate.get(tabId)
       } catch {}
       return await call(vivaldi.prefs.get.bind(vivaldi.prefs), path);
     }
-    throw new Error("vivaldi.prefs.get 不可用");
+    throw new Error("vivaldi.prefs.get is unavailable");
   };
 
   const queryTabs = async () => {
@@ -368,9 +310,9 @@ vivaldi.tabsPrivate.get(tabId)
 })();
 ```
 
-## Expected Output Shape
+## Expected output shape
 
-返回值结构大致如下：
+The following example omits some properties for brevity.
 
 ```js
 {
@@ -408,87 +350,34 @@ vivaldi.tabsPrivate.get(tabId)
 }
 ```
 
-## Test Process
+## Test process
 
-### Step 1
+### Step 1. Try the internal stores
 
-先尝试通过 webpack chunk 注入方式获取内部 `require`，目标模块是：
+The original test attempted to obtain webpack's internal `require` and load modules `53454` and `83065`. Neither the expected chunk array nor another `webpackChunk*` global was present.
 
-- `53454`
-- `83065`
+### Step 2. Check the console context
 
-结果：
+The test confirmed that DevTools was attached to the Vivaldi UI. The runtime remained inaccessible in that context, so the script could not depend on the internal stores.
 
-- 失败
-- `globalThis` 上没有任何 `webpackChunk*`
-- `self.webpackChunkgapp_browser_react` 不存在
+### Step 3. Read live data
 
-### Step 2
+The preference query returned the workspace list. `chrome.tabs.query({})` and `vivaldi.tabsPrivate.get(tabId)` supplied tab data, including the `workspaceId` and `group` values in `vivExtData`.
 
-确认当前确实是在 Vivaldi UI DevTools 中，但 runtime 仍未暴露到全局。
+### Step 4. Rebuild the tree
 
-结果：
-
-- 不适合继续把“直接 require 内部模块”作为控制台主方案
-
-### Step 3
-
-改用公开且已暴露的运行时接口：
-
-- `vivaldi.prefs.get("vivaldi.workspaces.list")`
-- `chrome.tabs.query({})`
-- `vivaldi.tabsPrivate.get(tabId)`
-
-结果：
-
-- 成功获取 workspace 列表
-- 成功获取 tab 额外数据
-- 成功从 `vivExtData` 还原 `workspaceId` 和 `group`
-
-### Step 4
-
-根据 `workspaceId` 和 `group` 自行组装 tree。
-
-结果：
-
-- 成功得到完整 workspace tree
-- 用户实测确认“这个版本成功获得了完整的 tree 结构”
+Grouping by `workspaceId` and then by `group` produced the complete workspace tree in the original test.
 
 ## Notes
 
-### About Group Hierarchy
+### Group hierarchy
 
-当前脚本稳定还原的是：
+The script reconstructs workspaces and tab stacks. It preserves `parentFollowerTabExtId` and `followerTabExtId` for builds that expose more detailed follower or accordion relationships. The basic tree does not depend on them.
 
-- workspace 级别
-- tab stack/group 级别
+### Unknown workspaces
 
-如果某些版本里还存在更细的 follower/accordion 层级，可以继续利用这些字段做二次重建：
+A tab may have a `workspaceId` with no matching entry in `vivaldi.workspaces.list`. The script keeps those tabs under `(unknown ${workspaceId})`. It skips tabs whose workspace ID is null or undefined. Defined workspaces with no tabs still appear with an empty tree.
 
-- `parentFollowerTabExtId`
-- `followerTabExtId`
+## Practical recommendation
 
-但这不是当前脚本成立的前提。
-
-### About Unknown Workspaces
-
-脚本里保留了 `(unknown ${workspaceId})` 分支。
-
-原因：
-
-- 某些 tab 可能带有 `workspaceId`
-- 但 `vivaldi.workspaces.list` 当前没有对应记录
-
-这种情况不常见，但保留更稳。
-
-## Practical Recommendation
-
-如果只是要：
-
-- 查询当前所有工作区
-- 查询某个工作区的所有标签
-- 拿到完整树结构做导出或调试
-
-优先用本文脚本。
-
-如果未来某个版本把 webpack runtime 暴露到了全局，再考虑直接调内部 store，因为那样可以更接近 Vivaldi 原生 UI 的中间结构。
+Use the console script to inspect all workspaces, list the tabs in a particular workspace, or export a tree for debugging. If a future build exposes the webpack runtime, the internal stores may be useful for comparing this output with Vivaldi's own panel structure.
